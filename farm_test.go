@@ -31,6 +31,32 @@ func model(t *testing.T, args ...string) []string {
 	return rows
 }
 
+func TestFarmProofs(t *testing.T) {
+	source, err := os.ReadFile("pack/Farm.lean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var audit, expected strings.Builder
+	audit.Write(source)
+	for _, proof := range []string{"success", "rejection", "once", "cityOnly", "retained", "replaced", "cleared", "neverTransfers", "ownerBonus", "noSpill"} {
+		axioms := "propext"
+		switch proof {
+		case "success", "rejection", "once": // Already printed by the declaration fixture.
+		case "ownerBonus", "noSpill":
+			fmt.Fprintf(&audit, "\n#print axioms %s\n", proof)
+		default:
+			axioms += ", Classical.choice, Quot.sound"
+			fmt.Fprintf(&audit, "\n#print axioms %s\n", proof)
+		}
+		fmt.Fprintf(&expected, "'%s' depends on axioms: [%s]\n", proof, axioms)
+	}
+	cmd := exec.Command("lean", "-DwarningAsError=true", "--stdin")
+	cmd.Stdin = strings.NewReader(audit.String())
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != expected.String() {
+		t.Fatalf("unexpected Lean proof dependencies (%v)\n%s", err, out)
+	}
+}
+
 func load(t *testing.T) (*starlark.Thread, starlark.StringDict) {
 	t.Helper()
 	thread := &starlark.Thread{Name: "farm"}
@@ -139,7 +165,10 @@ def test_seats(count):
     for seat in range(1,count+1):
         s["p"] = seat
         s["bank"][seat][2] = 1
+        s["sites"][7] = [seat,2,[]]
+        check(first_city(s,1,seat)>=0,"otherwise eligible")
         check(not permit(s,["farm",1]),"occupied tile")
+    s["sites"][7] = [1,2,[]]
     s["p"] = 1
     apply(s,["farm",3])
     before = [row[:] for row in s["bank"]]
