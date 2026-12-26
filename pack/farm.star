@@ -86,12 +86,8 @@ def validate_farms(s):
 # The host invokes this once after combat, before scoring and menu refresh.
 def reconcile(s):
     for i, owner in enumerate(s["farms"]):
-        if not owner or valid_link(s, i, owner, s["farmSites"][i]):
-            continue
-        corner = first_city(s, i, owner)
-        if corner >= 0:
-            s["farmSites"][i] = corner
-        else:
+        # Only placement chooses a city. An existing farm belongs to its original site.
+        if owner and not valid_link(s, i, owner, s["farmSites"][i]):
             s["farms"][i], s["farmSites"][i] = 0, -1
 
 # specscore:implements feature/farm#req:income

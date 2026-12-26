@@ -38,7 +38,7 @@ func TestFarmProofs(t *testing.T) {
 	}
 	var audit, expected strings.Builder
 	audit.Write(source)
-	for _, proof := range []string{"success", "rejection", "once", "cityOnly", "retained", "replaced", "cleared", "neverTransfers", "ownerBonus", "noSpill"} {
+	for _, proof := range []string{"success", "rejection", "once", "cityOnly", "retained", "destroyed", "neverTransfers", "ownerBonus", "noSpill"} {
 		axioms := "propext"
 		switch proof {
 		case "success", "rejection", "once": // Already printed by the declaration fixture.
@@ -71,10 +71,10 @@ func load(t *testing.T) (*starlark.Thread, starlark.StringDict) {
 // specscore:verifies feature/farm#ac:build
 func TestKernel(t *testing.T) {
 	var m struct {
-		ID, Rule         string
-		Proofs, Requires []string
-		Successes        int
-		Action           struct {
+		ID, Rule            string
+		Proofs, Requires    []string
+		Revision, Successes int
+		Action              struct {
 			Name, Accept, Event, Metric string
 			Inputs                      [][]string
 			Reject                      []string
@@ -88,7 +88,7 @@ func TestKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := m.Action
-	if m.ID != "farm" || m.Rule != "farm#req:build" || !slices.Equal(m.Requires, []string{"match.local@2"}) ||
+	if m.ID != "farm" || m.Revision != 3 || m.Rule != "farm#req:build" || !slices.Equal(m.Requires, []string{"match.local@2"}) ||
 		!slices.Equal(m.Proofs, []string{"success", "rejection", "once"}) || m.Successes != 1 ||
 		a.Name != "farm" || a.Accept != "built" || a.Event != "farm.built" || a.Metric != "farm.builds" ||
 		!slices.Equal(a.Reject, []string{"distant", "occupied", "short"}) ||
@@ -140,55 +140,74 @@ def check(ok, example):
     if not ok:
         fail(example)
 
+def purchase(s, tile):
+    # Simulate the single Standard debit before applying Farm's side effect.
+    move = ["farm",tile]
+    check(permit(s,move),"available purchase")
+    for item,cost in enumerate(s["cost"]["farm"]):
+        s["bank"][s["p"]][item] -= cost
+    apply(s,move)
+
 def test_seats(count):
-    # Three farms use site 5. Only the first tile also touches site 2.
-    tiles = [[5,1,2,4,0,3],[5,6,7,8,9,10],[5,11,12,13,14,15]]
-    s = {"bank":[[]]+[[4,4,0,0] for _ in range(count)], "p":count, "cost":{},
-         "tiles":tiles+[[16,17,18,19,20,21]]*16,
-         "sites":[[0,0,[]] for _ in range(22)], "terrain":[[3,1]]*19}
+    # Tiles 0–2 share city 5. Tile 0 also touches the owner's metropolis 2.
+    tiles = [[5,1,2,4,0,3],[5,6,7,8,9,10],[5,11,12,13,14,15],
+             [16,17,18,19,20,21],[2,22,23,24,25,26]]
+    s = {"bank":[[]]+[[5,5,0,0] for _ in range(count)], "p":count, "cost":{},
+         "tiles":tiles+[[27,28,29,30,31,32]]*14,
+         "sites":[[0,0,[]] for _ in range(33)], "terrain":[[3,1]]*19}
     setup(s)
     for seat in range(1,count+1):
-        check(s["bank"][seat]==[4,4,1,0],"per-seat starting balance")
+        check(s["bank"][seat]==[5,5,1,0],"per-seat starting balance")
     s["sites"][5] = [count,2,[]]
     s["sites"][2] = [count,3,[]]
-    s["sites"][7] = [1,2,[]]
     s["sites"][12] = [count,1,[]]
     s["sites"][16] = [1,2,[]]
-    s["bank"][count][2] = 3
-    for i in range(3):
-        m = ["farm",i]
-        check(permit(s,m),"same city can support several tiles")
-        for r in range(3):
-            s["bank"][count][r] -= 1
-        apply(s,m)
+    s["bank"][count][2] = 5
+    for i in [0,1,2,4]:
+        purchase(s,i)
     check(s["farmSites"][:3]==[5,5,5] and validate_farms(s),"clockwise selection")
     for seat in range(1,count+1):
         s["p"] = seat
-        s["bank"][seat][2] = 1
         s["sites"][7] = [seat,2,[]]
         check(first_city(s,1,seat)>=0,"otherwise eligible")
         check(not permit(s,["farm",1]),"occupied tile")
     s["sites"][7] = [1,2,[]]
     s["p"] = 1
-    apply(s,["farm",3])
+    purchase(s,3)
     before = [row[:] for row in s["bank"]]
+    for level in [3,2]:
+        s["sites"][5] = [count,level,[]]
+        reconcile(s)
+        check(s["farms"][:5]==[count,count,count,1,count] and s["farmSites"][:5]==[5,5,5,16,2],"city and metropolis retain farms")
+
     s["sites"][5] = [1,0,[[9,3]]]
     check(not validate_farms(s),"orphaned site")
     reconcile(s)
-    check(s["farms"][:4]==[count,0,0,1] and s["farmSites"][:4]==[2,-1,-1,16],"move or release")
+    owners,links = [0,0,0,1,count]+[0]*14,[-1,-1,-1,16,2]+[-1]*14
+    check(s["farms"]==owners and s["farmSites"]==links,"raze every attached farm without reassignment")
     check(validate_farms(s) and s["bank"]==before,"no refund or transfer")
     for i in range(3):
         produce(s,i)
-    check(s["bank"][count]==[1,1,1,1],"only the supported farm produces")
-    check(s["bank"][1:count]==before[1:count],"no spill")
-    check(permit(s,["farm",1]),"rival can fund a new farm")
+    check(s["bank"]==before,"no pay from lost farms")
+    produce(s,3)
+    produce(s,4)
+    check(s["bank"][1]==[4,4,0,1] and s["bank"][count]==[1,1,1,1],"unrelated farms still produce")
+    check(s["bank"][2:count]==before[2:count],"no spill")
+
+    s["p"] = count
+    check(permit(s,["farm",0]),"surviving city permits a fresh purchase")
     s["sites"][5] = [count,2,[]]
     reconcile(s)
-    check(s["farmSites"][:4]==[2,-1,-1,16],"preserve valid links and never reclaim cleared tiles")
+    check(s["farms"]==owners and s["farmSites"]==links,"rebuilding restores nothing")
+    purchase(s,0)
+    check(s["bank"][count]==[0,0,0,1] and s["farmSites"][0]==5,"paid once for new link")
+    s["sites"][5] = [count,1,[]]
+    reconcile(s)
+    check(s["farms"]==owners and s["farmSites"]==links,"settlement cannot retain a farm")
     for site in [2,5,12]:
         s["sites"][site] = [0,0,[]]
     reconcile(s)
-    check(s["farms"][:4]==[0,0,0,1] and s["farmSites"][:4]==[-1,-1,-1,16],"elimination")
+    check(s["farms"][:5]==[0,0,0,1,0] and s["farmSites"][:5]==[-1,-1,-1,16,-1],"elimination")
     check(validate_farms(s),"aligned after elimination")
 
 def test():
@@ -306,8 +325,10 @@ def rows_for(n,p):
         for corner,bit in [(5,1),(2,2),(0,4)]:
             s["sites"][corner] = [p,3 if corner == 0 else 2,[]] if mask & bit else [0,0,[]]
         reconcile(s)
-        if not validate_farms(s):
-            fail("invalid reconciliation")
+        # Only masks with the original corner 2 keep the farm, independent of Lean.
+        expected = ([p],[2]) if mask in [2,3,6,7] else ([0],[-1])
+        if (s["farms"],s["farmSites"]) != expected or not validate_farms(s):
+            fail("wrong result for mask",mask,p)
         rows.append("%d %d" % (s["farms"][0],s["farmSites"][0]))
     return rows
 def examples():
