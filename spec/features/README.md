@@ -10,7 +10,7 @@ Feature specifications for this project.
 
 | Feature | Status | Description |
 |---------|--------|-------------|
-| [Farm production](farm/README.md) | Implementing | Build one farm per tile and earn one extra resource whenever it produces. |
+| [Farm production](farm/README.md) | Implementing | Build beside your city or metropolis and earn one extra resource whenever that tile produces. |
 
 ## Open Questions
 

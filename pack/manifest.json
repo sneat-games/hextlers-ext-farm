@@ -1,5 +1,5 @@
 {
-  "id":"farm","revision":1,"provides":["economy.farms@1"],"requires":["match.local@2"],
+  "id":"farm","revision":2,"provides":["economy.farms@1"],"requires":["match.local@2"],
   "rule":"farm#req:build",
   "action":{
     "name":"farm",

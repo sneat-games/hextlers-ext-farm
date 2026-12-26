@@ -115,36 +115,52 @@ def check(ok, example):
         fail(example)
 
 def test_seats(count):
-    # The last seat builds next to every rival. Income credits the owner
-    # only, even when the first seat rolls after the owner has lost its home.
-    bank = [[]] + [[2,3,0,i] for i in range(1,count+1)]
-    s = {"bank":bank, "p":count, "cost":{}, "tiles":[[0,1,2,3,4,5]]*19,
-         "sites":[[p,1,[]] for p in range(1,count+1)] + [[0,0,[]] for _ in range(6-count)],
-         "terrain":[[2,3]]*19}
+    # Three farms use site 5. Only the first tile also touches site 2.
+    tiles = [[5,1,2,4,0,3],[5,6,7,8,9,10],[5,11,12,13,14,15]]
+    s = {"bank":[[]]+[[4,4,0,0] for _ in range(count)], "p":count, "cost":{},
+         "tiles":tiles+[[16,17,18,19,20,21]]*16,
+         "sites":[[0,0,[]] for _ in range(22)], "terrain":[[3,1]]*19}
     setup(s)
-    for i in range(1,count+1):
-        check(bank[i]==[2,3,1,i],"per-seat starting balance")
-    m=["farm",18]
-    check(permit(s,m),"last seat can build")
-    s["bank"][count]=[1,2,0,count]
-    apply(s,m)
-    check(s["farms"][18]==count,"last seat owns tile")
-    for p in range(1,count+1):
-        s["p"]=p
-        bank[p][2]=1
-        check(not permit(s,m),"no rebuilding on occupied tile")
-    s["p"]=1
-    s["sites"][count-1]=[0,0,[]]
-    s["sites"].append([count,1,[]])
-    produce(s,18)
-    check(bank[count]==[1,2,2,count],"persistent last-seat bonus")
-    for p in range(1,count):
-        check(bank[p]==[2,3,1,p],"no spill to other seats")
-    # Standard clears the farm on elimination.
-    s["farms"][18]=0
-    produce(s,18)
-    check(bank[count]==[1,2,2,count],"cleared farm pays nothing")
-    check(permit(s,m),"released tile can be claimed")
+    for seat in range(1,count+1):
+        check(s["bank"][seat]==[4,4,1,0],"per-seat starting balance")
+    s["sites"][5] = [count,2,[]]
+    s["sites"][2] = [count,3,[]]
+    s["sites"][7] = [1,2,[]]
+    s["sites"][12] = [count,1,[]]
+    s["sites"][16] = [1,2,[]]
+    s["bank"][count][2] = 3
+    for i in range(3):
+        m = ["farm",i]
+        check(permit(s,m),"same city can support several tiles")
+        for r in range(3):
+            s["bank"][count][r] -= 1
+        apply(s,m)
+    check(s["farmSites"][:3]==[5,5,5] and validate_farms(s),"clockwise selection")
+    for seat in range(1,count+1):
+        s["p"] = seat
+        s["bank"][seat][2] = 1
+        check(not permit(s,["farm",1]),"occupied tile")
+    s["p"] = 1
+    apply(s,["farm",3])
+    before = [row[:] for row in s["bank"]]
+    s["sites"][5] = [1,0,[[9,3]]]
+    check(not validate_farms(s),"orphaned site")
+    reconcile(s)
+    check(s["farms"][:4]==[count,0,0,1] and s["farmSites"][:4]==[2,-1,-1,16],"move or release")
+    check(validate_farms(s) and s["bank"]==before,"no refund or transfer")
+    for i in range(3):
+        produce(s,i)
+    check(s["bank"][count]==[1,1,1,1],"only the supported farm produces")
+    check(s["bank"][1:count]==before[1:count],"no spill")
+    check(permit(s,["farm",1]),"rival can fund a new farm")
+    s["sites"][5] = [count,2,[]]
+    reconcile(s)
+    check(s["farmSites"][:4]==[2,-1,-1,16],"preserve valid links and never reclaim cleared tiles")
+    for site in [2,5,12]:
+        s["sites"][site] = [0,0,[]]
+    reconcile(s)
+    check(s["farms"][:4]==[0,0,0,1] and s["farmSites"][:4]==[-1,-1,-1,16],"elimination")
+    check(validate_farms(s),"aligned after elimination")
 
 def test():
     for count in [2,3,4]:
@@ -156,18 +172,19 @@ def test():
          "sites":[[0,0,[]] for i in range(12)],
          "terrain":[[3,1],[0,2]]}
     check(setup(s)=={4:2,5:2,7:2,11:2,13:2,14:2},"brick overlay")
-    check(s["farms"]==[0]*19,"empty farms")
+    check(s["farms"]==[0]*19 and s["farmSites"]==[-1]*19 and validate_farms(s),"empty farms")
     check(s["cost"]=={"city":[1,3,0,1],"farm":[1,1,1,0]},"cost")
     check(s["bank"]==[[],[1,1,1,1],[1,1,1,1]],"initial balances")
     check(offers(s)==[["farm",i] for i in range(19)],"candidate order")
     m=["farm",0]
     s["sites"][0]=[1,0,[[9,3]]]
     s["sites"][1]=[2,2,[]]
-    s["sites"][6]=[1,1,[]]
-    check(not permit(s,m),"knight only, enemy city and distant settlement")
-    for base in [1,2,3]:
+    s["sites"][6]=[1,2,[]]
+    s["sites"][5]=[1,1,[]]
+    check(not permit(s,m),"knight only, own settlement, rival and distant cities")
+    for base in [2,3]:
         s["sites"][5]=[1,base,[]]
-        check(permit(s,m),"settlement, city or metropolis")
+        check(permit(s,m),"city or metropolis")
     for invalid in [["farm"],["farm",-1],["farm",19],["farm",True],["farm",0,1]]:
         check(not permit(s,invalid),"malformed tile")
     for r in range(3):
@@ -187,13 +204,12 @@ def test():
     check(permit(s,["city",0]),"unrelated action")
     apply(s,["city",0])
     check(s["farms"][0]==1,"unchanged owner")
-    s["sites"]=[[0,0,[]] for i in range(12)]
-    s["sites"][11]=[1,1,[]]
+    check(s["farmSites"][0]==5 and validate_farms(s),"anchored to own metropolis")
     produce(s,1)
     produce(s,0)
     produce(s,0)
     check(s["bank"]==[[],[1,1,1,3],[1,1,1,1]],"owner keeps bonus on every trigger")
-    s["sites"][6]=[2,1,[]]
+    s["sites"][6]=[2,2,[]]
     check(permit(s,["farm",1]),"second player")
     apply(s,["farm",1])
     check(s["farms"][1]==2,"second owner")
@@ -209,7 +225,9 @@ func TestIncome(t *testing.T) {
 	thread, code := load(t)
 	results, err := starlark.ExecFileOptions(&syntax.FileOptions{}, thread, "income.star", `
 def income(count, owner, resource):
-    s={"farms":[owner], "bank":[[]]+[[0]*4 for _ in range(count)], "terrain":[[resource,1]]}
+    s={"farms":[owner], "farmSites":[0 if owner else -1], "tiles":[[0,1,2,3,4,5]],
+       "sites":[[owner,2,[]]]+[[0,0,[]]]*5,
+       "bank":[[]]+[[0]*4 for _ in range(count)], "terrain":[[resource,1]]}
     produce(s,0)
     return s["bank"][1:]
 rows=[income(n,owner,resource) for n in [2,3,4] for owner in range(n+1) for resource in range(4)]
@@ -225,6 +243,73 @@ rows=[income(n,owner,resource) for n in [2,3,4] for owner in range(n+1) for reso
 	for i, row := range rows {
 		if got.Index(i).String() != row {
 			t.Fatal(i, row, got.Index(i))
+		}
+	}
+}
+
+// specscore:verifies feature/farm#ac:city-link
+// specscore:verifies feature/farm#ac:build
+func TestCityLinks(t *testing.T) {
+	th, code := load(t)
+	th.SetMaxExecutionSteps(1000000)
+	out, err := starlark.ExecFileOptions(&syntax.FileOptions{}, th, "links.star", `
+def board(n,p):
+    s = {"p":p, "sites":[[0,0,[]] for _ in range(7)], "tiles":[[5,1,2,4,0,3]],
+         "cost":{}, "bank":[[]]+[[1,1,0,0] for _ in range(n)]}
+    setup(s)
+    return s
+def rows_for(n,p):
+    rows = []
+    m = ["farm",0]
+    for owner in range(n+1):
+        for level in range(5):
+            for touches in [False,True]:
+                s = board(n,p)
+                s["sites"][5 if touches else 6] = [owner,level,[]]
+                allowed = permit(s,m)
+                if allowed:
+                    apply(s,m)
+                rows.append("%s %d" % ("built" if allowed else "distant",s["farmSites"][0]))
+    for mask in range(8):
+        s = board(n,p)
+        s["sites"][2] = [p,2,[]]
+        apply(s,m)
+        for corner,bit in [(5,1),(2,2),(0,4)]:
+            s["sites"][corner] = [p,3 if corner == 0 else 2,[]] if mask & bit else [0,0,[]]
+        reconcile(s)
+        if not validate_farms(s):
+            fail("invalid reconciliation")
+        rows.append("%d %d" % (s["farms"][0],s["farmSites"][0]))
+    return rows
+def examples():
+    s = board(2,1)
+    s["sites"][5] = [1,2,[]]
+    s["sites"][6] = [1,2,[]]
+    s["sites"][0] = [2,3,[]]
+    for owners,links in [([],[-1]),([0],[]),([1],[-1]),([0],[5]),([1],[0]),([1],[6]),([3],[5]),([1],[7]),([True],[5]),([1],[False])]:
+        s["farms"],s["farmSites"] = owners,links
+        if validate_farms(s):
+            fail("invalid farm accepted",owners,links)
+    if validate_farms({}):
+        fail("missing fields")
+    out = []
+    for n in [2,3,4]:
+        for p in range(1,n+1):
+            out.extend(rows_for(n,p))
+    return out
+rows = examples()
+`, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := model(t, "city-links")
+	got := out["rows"].(*starlark.List)
+	if len(want) != 380+72 || got.Len() != len(want) {
+		t.Fatal("wrong number of city-link rows", len(want), got.Len())
+	}
+	for i, w := range want {
+		if g, _ := starlark.AsString(got.Index(i)); g != w {
+			t.Fatalf("city-link row %d: Lean %q, Starlark %q", i, w, g)
 		}
 	}
 }
