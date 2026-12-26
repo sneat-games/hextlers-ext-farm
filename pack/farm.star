@@ -9,6 +9,7 @@ def propose(distance, occupancy, funds):
 # The match owns the terrain layout. These six tiles supply brick.
 def setup(s):
     s["farms"] = [0] * len(s["tiles"])
+    s["farmSites"] = [-1] * len(s["tiles"])
     s["cost"]["farm"] = [1, 1, 1, 0]
     for player in range(1, len(s["bank"])):
         s["bank"][player][2] = 1
@@ -17,19 +18,32 @@ def setup(s):
 def offers(s):
     return [["farm", i] for i in range(len(s["tiles"]))]
 
+def city(s, owner, corner):
+    if type(owner) != "int" or owner <= 0 or owner >= len(s["bank"]):
+        return False
+    if type(corner) != "int" or corner < 0 or corner >= len(s["sites"]):
+        return False
+    site = s["sites"][corner]
+    return (type(site) == "list" and len(site) == 3 and site[0] == owner and
+            type(site[1]) == "int" and site[1] in (2, 3))
+
+def first_city(s, tile, owner):
+    for corner in s["tiles"][tile]:
+        if city(s, owner, corner):
+            return corner
+    return -1
+
+def valid_tile(s, m):
+    return len(m) == 2 and type(m[1]) == "int" and m[1] >= 0 and m[1] < len(s["tiles"])
+
 def permit(s, m):
     if m[0] != "farm":
         return True
-    if len(m) != 2 or type(m[1]) != "int" or m[1] < 0 or m[1] >= len(s["tiles"]):
+    if not valid_tile(s, m):
         return False
     player, tile = s["p"], m[1]
-    distance = "distant"
-    for corner in s["tiles"][tile]:
-        owner, base, _ = s["sites"][corner]
-        if owner == player and base > 0:
-            distance = "adjacent"
-            break
-    occupancy = "vacant" if s["farms"][tile] == 0 else "occupied"
+    distance = "adjacent" if first_city(s, tile, player) >= 0 else "distant"
+    occupancy = "vacant" if s["farms"][tile] == 0 and s["farmSites"][tile] == -1 else "occupied"
     cost = s["cost"]["farm"]
     bank = s["bank"][player]
     funded = all([bank[i] >= need for i, need in enumerate(cost)])
@@ -38,12 +52,54 @@ def permit(s, m):
 # Standard rechecks the menu before debiting once and invoking this callback.
 def apply(s, m):
     if m[0] == "farm":
-        s["farms"][m[1]] = s["p"]
+        if not valid_tile(s, m):
+            fail("invalid farm tile")
+        tile, owner = m[1], s["p"]
+        corner = first_city(s, tile, owner)
+        if corner < 0 or s["farms"][tile] != 0 or s["farmSites"][tile] != -1:
+            fail("invalid farm placement")
+        s["farms"][tile], s["farmSites"][tile] = owner, corner
+
+# specscore:implements feature/farm#req:city-link
+def valid_link(s, tile, owner, corner):
+    return (type(s["tiles"][tile]) == "list" and corner in s["tiles"][tile] and
+            city(s, owner, corner))
+
+def validate_farms(s):
+    if type(s) != "dict":
+        return False
+    for key in ["tiles", "sites", "bank", "farms", "farmSites"]:
+        if type(s.get(key)) != "list":
+            return False
+    if len(s["farms"]) != len(s["tiles"]) or len(s["farmSites"]) != len(s["tiles"]):
+        return False
+    for i, owner in enumerate(s["farms"]):
+        corner = s["farmSites"][i]
+        if type(owner) != "int" or type(corner) != "int":
+            return False
+        if owner == 0 and corner == -1:
+            continue
+        if not valid_link(s, i, owner, corner):
+            return False
+    return True
+
+# The host invokes this once after combat, before scoring and menu refresh.
+def reconcile(s):
+    for i, owner in enumerate(s["farms"]):
+        if not owner or valid_link(s, i, owner, s["farmSites"][i]):
+            continue
+        corner = first_city(s, i, owner)
+        if corner >= 0:
+            s["farmSites"][i] = corner
+        else:
+            s["farms"][i], s["farmSites"][i] = 0, -1
 
 # specscore:implements feature/farm#req:income
 # Standard invokes this exactly once for each producing tile, after base income.
 def produce(s, i):
     owner = s["farms"][i]
     if owner:
+        if not valid_link(s, i, owner, s["farmSites"][i]):
+            fail("invalid farm link")
         resource = s["terrain"][i][0]
         s["bank"][owner][resource] += 1
