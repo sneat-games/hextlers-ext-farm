@@ -1,0 +1,11 @@
+{
+  "id":"farm","revision":1,"provides":["economy.farms@1"],"requires":["match.local@2"],
+  "rule":"farm#req:build",
+  "action":{
+    "name":"farm",
+    "inputs":[["adjacent","distant"],["vacant","occupied"],["funded","short"]],
+    "accept":"built","reject":["distant","occupied","short"],
+    "event":"farm.built","metric":"farm.builds"
+  },
+  "proofs":["success","rejection","once"],"successes":1
+}
