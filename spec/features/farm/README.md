@@ -29,11 +29,11 @@ For the host CLI, a spent slot refuses the command before policy evaluation. Oth
 
 #### REQ: city-link
 
-The host must bind both `validate_farms` and `reconcile` before it accepts Farm revision 2. A host that lacks the combat callback must reject this revision.
+The host must bind both `validate_farms` and `reconcile` before it accepts Farm revision 3. A host that lacks the combat callback must reject this revision.
 
 Keep one entry per tile in each of `farms` and `farmSites`. A vacant tile stores owner 0 and site −1. An occupied tile stores a valid seat and an adjacent vertex containing that seat’s city or metropolis. The host checks these invariants at setup and after combat. It displays the farm as an owner-marked hexagon half the tile diameter, halfway from the tile centre to the recorded city.
 
-Provisional rule pending owner confirmation. Immediately after combat, before scoring and menu reconstruction, reconcile every seat’s farms. Keep each valid link, even if an earlier qualifying city has appeared. Otherwise use the first remaining qualifying corner of the same tile belonging to the same player. If none remains, clear both entries without a transfer or refund, even if the player has other homes elsewhere. Rebuilding the city does not restore a cleared farm.
+Immediately after combat, before scoring and menu reconstruction, reconcile every seat’s farms against their original sites. A city upgraded to a metropolis or a metropolis reduced to a city keeps its farms under the same owner. If a supporting city is destroyed, loses its owner or falls below level 2, clear both entries for every farm attached to that site. This applies even when another friendly city touches the tile. Never reassign, transfer or refund a farm. Rebuilding does not restore it. A new qualifying purchase costs the full price.
 
 #### REQ: income
 
@@ -47,7 +47,7 @@ Whenever a tile produces, its farm credits the recorded owner with one additiona
 
 ### AC: city-link
 
-**Given** several farms supported by the same city, **when** that city falls during another seat’s turn, **then** preserve any other valid links, move eligible farms to the first qualifying same-owner corner of their own tiles, and clear the rest with no refund. Verify that a rival receives no farm, that an eliminated seat retains no anchors, and that malformed, mismatched and out-of-range entries fail validation. Compare ownership, level, adjacency, retention, replacement and loss against Lean.
+**Given** three farms supported by the same city, **when** that city falls during another seat’s turn, **then** all three owner and site pairs become 0 and −1, with no transfer, refund or later income. Separate farms of both sides stay in place and produce. Verify all eight combinations of surviving original and neighbouring cities against Lean and an explicit expectation. Only the original site may retain a farm. Check upgrades, downgrades, elimination, rebuilding without restoration, a single fresh purchase debit, and invalid link rejection.
 
 ### AC: income
 
@@ -55,7 +55,7 @@ Whenever a tile produces, its farm credits the recorded owner with one additiona
 
 ## Open Questions
 
-Should losing the last qualifying city on a tile permanently clear the farm without compensation as in this trial?
+None at this time.
 
 ---
 *This document follows the https://specscore.org/feature-specification*

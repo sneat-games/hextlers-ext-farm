@@ -44,30 +44,18 @@ def candidates (p : Nat) (tile : List Nat) (sites : Nat → Nat × Nat) : List N
   tile.filter fun v => eligible p (sites v).1 (sites v).2 true
 
 def reconcile (owner prior : Nat) (valid : List Nat) : Nat × Option Nat :=
-  if prior ∈ valid then (owner, some prior)
-  else match valid with
-    | [] => (0, none)
-    | first :: _ => (owner, some first)
+  if prior ∈ valid then (owner, some prior) else (0, none)
 
 theorem retained (owner prior : Nat) (valid : List Nat) (h : prior ∈ valid) :
     reconcile owner prior valid = (owner, some prior) := by simp [reconcile, h]
 
-theorem replaced (owner prior first : Nat) (rest : List Nat) (h : prior ∉ first :: rest) :
-    reconcile owner prior (first :: rest) = (owner, some first) := by
-  unfold reconcile
-  split
-  · contradiction
-  · rfl
-
-theorem cleared (owner prior : Nat) : reconcile owner prior [] = (0, none) := by
-  simp [reconcile]
+theorem destroyed (owner prior : Nat) (valid : List Nat) (h : prior ∉ valid) :
+    reconcile owner prior valid = (0, none) := by simp [reconcile, h]
 
 theorem neverTransfers (owner prior : Nat) (valid : List Nat) :
     (reconcile owner prior valid).1 = 0 ∨ (reconcile owner prior valid).1 = owner := by
   unfold reconcile
-  split
-  · exact Or.inr rfl
-  · cases valid <;> simp
+  split <;> simp
 
 def siteIndex : Option Nat → Int
   | none => -1
@@ -85,7 +73,7 @@ def showCityLinks : IO Unit := do
             let first := (candidates p tile homes).head?
             let decision := step true (eligible p owner level touches) true true
             IO.println s!"{name decision} {siteIndex first}"
-      -- The old site 2 is between two possible replacements in clockwise order.
+      -- Only the original site 2 matters, regardless of cities at sites 5 and 0.
       for mask in [:8] do
         let homes := fun (v : Nat) =>
           let bit := if v = 5 then 1 else if v = 2 then 2 else 4
