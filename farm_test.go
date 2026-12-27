@@ -50,6 +50,8 @@ func TestFarmProofs(t *testing.T) {
 		}
 		fmt.Fprintf(&expected, "'%s' depends on axioms: [%s]\n", proof, axioms)
 	}
+	audit.WriteString("\n#print axioms desert\n")
+	expected.WriteString("'desert' does not depend on any axioms\n")
 	cmd := exec.Command("lean", "-DwarningAsError=true", "--stdin")
 	cmd.Stdin = strings.NewReader(audit.String())
 	if out, err := cmd.CombinedOutput(); err != nil || string(out) != expected.String() {
