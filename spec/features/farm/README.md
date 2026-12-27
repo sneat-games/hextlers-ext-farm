@@ -21,11 +21,17 @@ Players need to see which city supports each farm and know when a farm can produ
 
 #### REQ: build
 
-Farm requires Standard's match.local@2 capability. On the nineteen-tile island Farm makes tiles 4, 5, 7, 11, 13 and 14 brick sources. Each player starts with one brick in matches of two, three or four seats. Each tile has one farm slot, initially vacant. Any resource tile can host a farm.
+Farm requires Standard's match.local@2 capability. Each player starts with one brick in matches of two, three or four seats. Each tile has one farm slot, initially vacant. Any resource tile can host a farm.
 
 Offer candidates in tile order. Require the active player’s city (level 2) or metropolis (level 3) at a corner of the chosen tile. Settlements, roads, knights and other players’ buildings cannot qualify. A city can support farms on several touching tiles. Reject any existing farm regardless of owner. Require one wood, one stone (ore) and one brick. Cost in wood, stone, brick, iron order is [1, 1, 1, 0]. The match checks a fresh menu, pays once and invokes the farm placement on the same turn. Placement records the active seat and the first qualifying vertex in the tile’s clockwise order. Preserve the two-element command [farm, tile]. Other moves pass through unchanged.
 
 For the host CLI, a spent slot refuses the command before policy evaluation. Otherwise check adjacency, vacancy and funding in order. Return the first failure or built. A successful declaration consumes the slot and emits one farm.built event. Rejections preserve the slot and emit nothing.
+
+#### REQ: terrain
+
+On boards with placement (the `opening` key exists, including zero), initialize farm slots, links, price and starting brick and return an empty terrain overlay. Only legacy boards without placement receive the six brick overrides at tiles 4, 5, 7, 11, 13 and 14.
+
+The desert has no resource. Exclude it from offers, reject a farm there even next to an eligible city, and pay no bonus. A forged link to desert fails validation and reconciliation clears it. Iron World turns the centre into a resource tile, so a farm there can earn iron like any other resource.
 
 #### REQ: city-link
 
@@ -44,6 +50,10 @@ Whenever a tile produces, its farm credits the recorded owner with one additiona
 ### AC: build
 
 **Given** every combination of adjacency, occupancy, funds and slot availability, **when** checking the 16 rows, **then** Lean agrees with eight Starlark decisions and the slot harness. Exactly one row succeeds. Test the overlay and cost, knight-only adjacency, an existing farm blocking every seat at two, three and four players, both qualifying building levels, settlement rejection, all three missing resources, invalid tile indices and no second debit.
+
+### AC: terrain
+
+**Given** a placed board with a funded player and adjacent city, **when** Farm initializes, **then** the original terrain and all numbers remain unchanged, the desert is absent from the menu, and a direct purchase fails. Compare Lean and Starlark for both overlays, desert and all six resource types. A forged desert farm never pays, and an iron centre farm earns one iron per production.
 
 ### AC: city-link
 

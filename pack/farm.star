@@ -6,17 +6,26 @@ def propose(distance, occupancy, funds):
         return "occupied"
     return "built" if funds == "funded" else "short"
 
-# The match owns the terrain layout. These six tiles supply brick.
+# specscore:implements feature/farm#req:terrain
 def setup(s):
     s["farms"] = [0] * len(s["tiles"])
     s["farmSites"] = [-1] * len(s["tiles"])
     s["cost"]["farm"] = [1, 1, 1, 0]
     for player in range(1, len(s["bank"])):
         s["bank"][player][2] = 1
+    if "opening" in s:
+        return {}
     return {4: 2, 5: 2, 7: 2, 11: 2, 13: 2, 14: 2}
 
+def farmable(s, tile):
+    terrain = s.get("terrain")
+    if type(terrain) != "list" or tile < 0 or tile >= len(terrain):
+        return False
+    field = terrain[tile]
+    return type(field) == "list" and len(field) == 2 and type(field[0]) == "int" and field[0] >= 0
+
 def offers(s):
-    return [["farm", i] for i in range(len(s["tiles"]))]
+    return [["farm", i] for i in range(len(s["tiles"])) if farmable(s, i)]
 
 def city(s, owner, corner):
     if type(owner) != "int" or owner <= 0 or owner >= len(s["bank"]):
@@ -34,7 +43,8 @@ def first_city(s, tile, owner):
     return -1
 
 def valid_tile(s, m):
-    return len(m) == 2 and type(m[1]) == "int" and m[1] >= 0 and m[1] < len(s["tiles"])
+    return (len(m) == 2 and type(m[1]) == "int" and 0 <= m[1] and
+            m[1] < len(s["tiles"]) and farmable(s, m[1]))
 
 def permit(s, m):
     if m[0] != "farm":
@@ -62,7 +72,7 @@ def apply(s, m):
 
 # specscore:implements feature/farm#req:city-link
 def valid_link(s, tile, owner, corner):
-    return (type(s["tiles"][tile]) == "list" and corner in s["tiles"][tile] and
+    return (farmable(s, tile) and type(s["tiles"][tile]) == "list" and corner in s["tiles"][tile] and
             city(s, owner, corner))
 
 def validate_farms(s):
@@ -93,6 +103,8 @@ def reconcile(s):
 # specscore:implements feature/farm#req:income
 # Standard invokes this exactly once for each producing tile, after base income.
 def produce(s, i):
+    if not farmable(s, i):
+        return
     owner = s["farms"][i]
     if owner:
         if not valid_link(s, i, owner, s["farmSites"][i]):

@@ -96,7 +96,30 @@ theorem noSpill (owner resource seat item : Nat)
   | inl h => simp [bonus, h]
   | inr h => simp [bonus, h]
 
+-- specscore:formalizes feature/farm#req:terrain
+def brickTiles (placed : Bool) : List Nat :=
+  if placed then [] else [4,5,7,11,13,14]
+
+-- A desert has no resource. Iron at the same tile index is productive.
+def farmable (resource : Option Nat) : Bool := resource.isSome
+
+def harvest (owner seat item : Nat) (resource : Option Nat) : Nat :=
+  match resource with
+  | none => 0
+  | some r => bonus owner r seat item
+
+theorem desert (owner seat item : Nat) :
+    farmable none = false ∧ harvest owner seat item none = 0 := by
+  exact ⟨rfl, rfl⟩
+
 def main (args : List String) : IO Unit := do
+  if args == ["terrain"] then
+    for placed in [false, true] do
+      IO.println (brickTiles placed)
+    for resource in [none, some 0, some 1, some 2, some 3, some 4, some 5] do
+      IO.println ((if farmable resource then 1 else 0) ::
+        (List.range 6).map fun item => harvest 1 1 item resource)
+    return
   if args == ["city-links"] then
     return ← showCityLinks
   if args == ["income"] then
