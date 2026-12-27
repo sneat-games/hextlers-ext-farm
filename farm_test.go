@@ -50,6 +50,8 @@ func TestFarmProofs(t *testing.T) {
 		}
 		fmt.Fprintf(&expected, "'%s' depends on axioms: [%s]\n", proof, axioms)
 	}
+	audit.WriteString("\n#print axioms desert\n")
+	expected.WriteString("'desert' does not depend on any axioms\n")
 	cmd := exec.Command("lean", "-DwarningAsError=true", "--stdin")
 	cmd.Stdin = strings.NewReader(audit.String())
 	if out, err := cmd.CombinedOutput(); err != nil || string(out) != expected.String() {
@@ -218,7 +220,7 @@ def test():
     s = {"bank":[[],[1,1,0,1],[1,1,0,1]], "p":1, "cost":{"city":[1,3,0,1]},
          "tiles":[[0,1,2,3,4,5]]+[[6,7,8,9,10,11]]*18,
          "sites":[[0,0,[]] for i in range(12)],
-         "terrain":[[3,1],[0,2]]}
+         "terrain":[[3,1]]+[[0,2]]*18}
     check(setup(s)=={4:2,5:2,7:2,11:2,13:2,14:2},"brick overlay")
     check(s["farms"]==[0]*19 and s["farmSites"]==[-1]*19 and validate_farms(s),"empty farms")
     check(s["cost"]=={"city":[1,3,0,1],"farm":[1,1,1,0]},"cost")
@@ -268,6 +270,74 @@ test()
 	}
 }
 
+// specscore:verifies feature/farm#ac:terrain
+func TestTerrain(t *testing.T) {
+	thread, code := load(t)
+	results, err := starlark.ExecFileOptions(&syntax.FileOptions{}, thread, "terrain.star", `
+def board():
+    return {"opening":0, "tiles":[[0,1,2,3,4,5]]*19, "p":1, "cost":{},
+            "sites":[[1,2,[]]]+[[0,0,[]]]*5, "bank":[[],[1,1,0,0,1,1],[1,1,0,0,1,1]],
+            "terrain":[[0,8]]*9+[[-1,0]]+[[1,6]]*9}
+
+def exercise():
+    s = board()
+    s.pop("opening")
+    rows = [sorted(setup(s))]
+    s = board()
+    rows.append(sorted(setup(s)))
+    if s["terrain"] != board()["terrain"] or s["farms"] != [0]*19 or s["farmSites"] != [-1]*19:
+        fail("bad placed initialization")
+    if s["bank"] != [[],[1,1,1,0,1,1],[1,1,1,0,1,1]] or s["cost"]["farm"] != [1,1,1,0]:
+        fail("bad starter or price")
+    if offers(s) != [["farm",i] for i in range(19) if i != 9]:
+        fail("desert offered")
+    move = ["farm",9]
+    for resource in range(-1,6):
+        s = board()
+        setup(s)
+        s["terrain"][9] = [resource,0 if resource < 0 else 5]
+        allowed = permit(s,move)
+        if allowed != (resource >= 0) or (move in offers(s)) != allowed:
+            fail("wrong eligibility",resource)
+        if allowed:
+            apply(s,move)
+        else:
+            # Even a forged desert farm cannot credit the last resource column.
+            s["farms"][9],s["farmSites"][9] = 1,0
+        if validate_farms(s) != allowed:
+            fail("wrong link validation")
+        before = s["bank"][1][:]
+        produce(s,9)
+        rows.append([int(allowed)]+[n-before[i] for i,n in enumerate(s["bank"][1])])
+        reconcile(s)
+        if not validate_farms(s) or s["farms"][9] != int(allowed):
+            fail("wrong farm retained")
+    return rows
+rows = exercise()
+desert = board()
+setup(desert)
+`, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := model(t, "terrain")
+	actual := results["rows"].(*starlark.List)
+	if len(rows) != 9 || actual.Len() != len(rows) {
+		t.Fatal("wrong number of terrain examples")
+	}
+	for i, row := range rows {
+		if got := actual.Index(i).String(); got != row {
+			t.Fatalf("terrain row %d: Lean %s, Starlark %s", i, row, got)
+		}
+	}
+	_, err = starlark.Call(thread, code["apply"], starlark.Tuple{
+		results["desert"], starlark.NewList([]starlark.Value{starlark.String("farm"), starlark.MakeInt(9)}),
+	}, nil)
+	if err == nil || !strings.Contains(err.Error(), "invalid farm tile") {
+		t.Fatalf("expected direct desert placement to fail, got %v", err)
+	}
+}
+
 // specscore:verifies feature/farm#ac:income
 func TestIncome(t *testing.T) {
 	thread, code := load(t)
@@ -303,7 +373,7 @@ func TestCityLinks(t *testing.T) {
 	out, err := starlark.ExecFileOptions(&syntax.FileOptions{}, th, "links.star", `
 def board(n,p):
     s = {"p":p, "sites":[[0,0,[]] for _ in range(7)], "tiles":[[5,1,2,4,0,3]],
-         "cost":{}, "bank":[[]]+[[1,1,0,0] for _ in range(n)]}
+         "cost":{}, "bank":[[]]+[[1,1,0,0] for _ in range(n)], "terrain":[[0,2]]}
     setup(s)
     return s
 def rows_for(n,p):
