@@ -21,7 +21,7 @@ Players need to see which city supports each farm and know when a farm can produ
 
 #### REQ: build
 
-Farm requires Standard's match.local@2 capability. Each player starts with one brick in matches of two, three or four seats. Each tile has one farm slot, initially vacant. Any resource tile can host a farm.
+Farm requires Standard's match.local@2 capability. `setup` gives each player one brick in matches of two, three or four seats. In a placed game Standard has the last word on the starting hand and removes this brick when the host does not choose **1 of each resource**. Each tile has one farm slot, initially vacant. Any resource tile can host a farm.
 
 Offer candidates in tile order. Require the active player’s city (level 2) or metropolis (level 3) at a corner of the chosen tile. Settlements, roads, knights and other players’ buildings cannot qualify. A city can support farms on several touching tiles. Reject any existing farm regardless of owner. Require one wood, one stone (ore) and one brick. Cost in wood, stone, brick, iron order is [1, 1, 1, 0]. The match checks a fresh menu, pays once and invokes the farm placement on the same turn. Placement records the active seat and the first qualifying vertex in the tile’s clockwise order. Preserve the two-element command [farm, tile]. Other moves pass through unchanged.
 
