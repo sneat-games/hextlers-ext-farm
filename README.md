@@ -8,7 +8,7 @@ If several of your cities touch the tile, the first one in clockwise order from 
 
 A city upgraded to a metropolis keeps its farms. A metropolis reduced to a city also keeps them. A settlement cannot support a farm.
 
-Each player starts with one brick. The board keeps its terrain and production numbers. The central desert cannot host a farm. With Iron World enabled, the iron mountain there can host a farm and yield an iron bonus. Building a farm costs no iron.
+The brick for a first farm comes from the starting cards. When the host turns on **1 of each resource**, each player starts with one brick. Otherwise earn it from your second building, a roll or a trade. The board keeps its terrain and production numbers. The central desert cannot host a farm. With Iron World enabled, the iron mountain there can host a farm and yield an iron bonus. Building a farm costs no iron.
 
 ## Verify the pack
 
